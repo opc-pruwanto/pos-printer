@@ -18,8 +18,8 @@ public final class LabelData {
    * Creates a new immutable {@link LabelData}.
    *
    * @param station  optional station label (e.g. "BAR"); may be {@code null}
-   * @param time     optional formatted time (e.g. "14:32"); may be {@code null}
-   * @param orderRef optional order reference (e.g. "Meja 12"); may be {@code null}
+   * @param time     optional formatted date/time (e.g. "17 Dec 2026 19:04"); may be {@code null}
+   * @param orderRef optional order reference (e.g. "Meja A"); may be {@code null}
    * @param itemName required item display name; must not be {@code null} or blank
    * @param unit     required portion marker (e.g. "1/3"); must not be {@code null} or blank
    * @param guest    optional guest name; may be {@code null}

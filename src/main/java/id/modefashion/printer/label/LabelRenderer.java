@@ -21,7 +21,7 @@ import java.util.List;
  * Antialiasing and fractional font metrics are disabled so every glyph renders as crisp 1-bit ink.
  */
 public final class LabelRenderer {
-  private static final float HEADER_FONT_PX = 22f;
+  private static final float HEADER_FONT_PX = 19f;
   private static final float ITEM_FONT_PX = 24f;
   private static final float META_FONT_PX = 22f;
   private static final float NOTE_FONT_PX = 20f;
@@ -30,13 +30,14 @@ public final class LabelRenderer {
   private static final int NOTE_MAX_LINES = 2;
 
   private static final int MIN_COL_GAP_DOTS = 8;
-  private static final int HEADER_BOTTOM_GAP_DOTS = 6;
+  private static final int HEADER_LINE_GAP_DOTS = 2;
+  private static final int MIN_HEADER_BLANK_GAP_DOTS = 12;
   private static final int ITEM_LINE_GAP_DOTS = 3;
   private static final int ITEM_BOTTOM_GAP_DOTS = 10;
   private static final int META_BOTTOM_GAP_DOTS = 6;
   private static final int NOTE_LINE_GAP_DOTS = 2;
 
-  private static final String MIDDLE_DOT_SEP = " \u00B7 ";
+  private static final String HEADER_SEP = " ";
   private static final String GUEST_PREFIX = "a.n. ";
   private static final String NOTE_PREFIX = "Catatan: ";
   static final String ELLIPSIS = "\u2026";
@@ -147,76 +148,244 @@ public final class LabelRenderer {
     int leftX = colX + margin;
     int rightX = colX + geometry.getBoxWDots() - margin;
     int usableWidth = rightX - leftX;
+    int usableHeight = geometry.getBoxHDots() - 2 * margin;
+    int maxY = geometry.getBoxHDots() - margin;
+
+    FontMetrics fmHeader = g2.getFontMetrics(fonts.headerFont);
+    FontMetrics fmItem = g2.getFontMetrics(fonts.itemFont);
+    FontMetrics fmUnit = g2.getFontMetrics(fonts.unitFont);
+    FontMetrics fmGuest = g2.getFontMetrics(fonts.guestFont);
+    FontMetrics fmNote = g2.getFontMetrics(fonts.noteFont);
+
+    CellPlan plan =
+        planCell(label, fmHeader, fmItem, fmUnit, fmGuest, fmNote, usableWidth, usableHeight);
+
     int y = margin;
 
-    // 1. Header line: "station · time" left, "orderRef" right (22 px plain).
-    String headerLeft = formatHeaderLeft(label.getStation(), label.getTime());
-    String headerRight = trimToNull(label.getOrderRef());
-    if (headerLeft != null || headerRight != null) {
-      int lineHeight =
-          drawTwoSideLine(
-              g2,
-              fonts.headerFont,
-              headerLeft,
-              fonts.headerFont,
-              headerRight,
-              leftX,
-              rightX,
-              y,
-              usableWidth);
-      y += lineHeight + HEADER_BOTTOM_GAP_DOTS;
+    // 1. Header line 1: "<station> <time>" (left-aligned, header font, ellipsized if too wide).
+    if (plan.headerLine1 != null && y + fmHeader.getHeight() <= maxY) {
+      g2.setFont(fonts.headerFont);
+      g2.drawString(plan.headerLine1, leftX, y + fmHeader.getAscent());
+      y += fmHeader.getHeight();
+      if (plan.headerLine2 != null) {
+        y += HEADER_LINE_GAP_DOTS;
+      }
     }
 
-    // 2. Item name: bold 24 px, word-wrapped, max 2 lines then "…".
-    String itemName = trimToNull(label.getItemName());
-    if (itemName != null) {
+    // 2. Header line 2: orderRef (left-aligned, header font, ellipsized if too wide).
+    if (plan.headerLine2 != null && y + fmHeader.getHeight() <= maxY) {
+      g2.setFont(fonts.headerFont);
+      g2.drawString(plan.headerLine2, leftX, y + fmHeader.getAscent());
+      y += fmHeader.getHeight();
+    }
+
+    // Deliberate blank gap after header (about one header line height; trimmed first if tight).
+    y += plan.headerBlankGap;
+
+    // 3. Item name: bold 24 px, word-wrapped, max 2 lines then "…".
+    if (!plan.itemLines.isEmpty()) {
       g2.setFont(fonts.itemFont);
-      FontMetrics fmItem = g2.getFontMetrics(fonts.itemFont);
-      List<String> itemLines = wrapText(itemName, fmItem, usableWidth, ITEM_MAX_LINES);
-      for (int i = 0; i < itemLines.size(); i++) {
-        g2.drawString(itemLines.get(i), leftX, y + fmItem.getAscent());
+      for (int i = 0; i < plan.itemLines.size(); i++) {
+        if (y + fmItem.getHeight() > maxY) {
+          break;
+        }
+        g2.drawString(plan.itemLines.get(i), leftX, y + fmItem.getAscent());
         y += fmItem.getHeight();
-        if (i + 1 < itemLines.size()) {
+        if (i + 1 < plan.itemLines.size()) {
           y += ITEM_LINE_GAP_DOTS;
         }
       }
-      y += ITEM_BOTTOM_GAP_DOTS;
+      y += plan.itemBottomGap;
     }
 
-    // 3. Unit (bold 22 px left) and "a.n. <guest>" (plain 22 px right).
-    String unitText = trimToNull(label.getUnit());
-    String guestTrimmed = trimToNull(label.getGuest());
-    String guestText = guestTrimmed == null ? null : GUEST_PREFIX + guestTrimmed;
-    if (unitText != null || guestText != null) {
-      int lineHeight =
-          drawTwoSideLine(
-              g2,
-              fonts.unitFont,
-              unitText,
-              fonts.guestFont,
-              guestText,
-              leftX,
-              rightX,
-              y,
-              usableWidth);
-      y += lineHeight + META_BOTTOM_GAP_DOTS;
+    // 4. Unit (bold 22 px left) and "a.n. <guest>" (plain 22 px right).
+    if (plan.hasMeta) {
+      int metaHeight = Math.max(fmUnit.getHeight(), fmGuest.getHeight());
+      if (y + metaHeight <= maxY) {
+        int lineHeight =
+            drawTwoSideLine(
+                g2,
+                fonts.unitFont,
+                plan.unitText,
+                fonts.guestFont,
+                plan.guestText,
+                leftX,
+                rightX,
+                y,
+                usableWidth);
+        y += lineHeight + plan.metaBottomGap;
+      }
     }
 
-    // 4. Note: "Catatan: <note>" (plain 20 px, max 2 lines then "…").
-    String noteTrimmed = trimToNull(label.getNote());
-    if (noteTrimmed != null) {
+    // 5. Note: "Catatan: <note>" (plain 20 px, max 2 lines, or 1 line if tight).
+    if (!plan.noteLines.isEmpty()) {
       g2.setFont(fonts.noteFont);
-      FontMetrics fmNote = g2.getFontMetrics(fonts.noteFont);
-      List<String> noteLines =
-          wrapText(NOTE_PREFIX + noteTrimmed, fmNote, usableWidth, NOTE_MAX_LINES);
-      for (int i = 0; i < noteLines.size(); i++) {
-        g2.drawString(noteLines.get(i), leftX, y + fmNote.getAscent());
+      for (int i = 0; i < plan.noteLines.size(); i++) {
+        if (y + fmNote.getHeight() > maxY) {
+          break;
+        }
+        g2.drawString(plan.noteLines.get(i), leftX, y + fmNote.getAscent());
         y += fmNote.getHeight();
-        if (i + 1 < noteLines.size()) {
+        if (i + 1 < plan.noteLines.size()) {
           y += NOTE_LINE_GAP_DOTS;
         }
       }
     }
+  }
+
+  static final class CellPlan {
+    final String headerLine1;
+    final String headerLine2;
+    final int headerBlankGap;
+    final List<String> itemLines;
+    final int itemBottomGap;
+    final boolean hasMeta;
+    final String unitText;
+    final String guestText;
+    final int metaBottomGap;
+    final List<String> noteLines;
+    final int totalHeight;
+
+    CellPlan(
+        String headerLine1,
+        String headerLine2,
+        int headerBlankGap,
+        List<String> itemLines,
+        int itemBottomGap,
+        boolean hasMeta,
+        String unitText,
+        String guestText,
+        int metaBottomGap,
+        List<String> noteLines,
+        int totalHeight) {
+      this.headerLine1 = headerLine1;
+      this.headerLine2 = headerLine2;
+      this.headerBlankGap = headerBlankGap;
+      this.itemLines = itemLines;
+      this.itemBottomGap = itemBottomGap;
+      this.hasMeta = hasMeta;
+      this.unitText = unitText;
+      this.guestText = guestText;
+      this.metaBottomGap = metaBottomGap;
+      this.noteLines = noteLines;
+      this.totalHeight = totalHeight;
+    }
+  }
+
+  static CellPlan planCell(
+      LabelData label,
+      FontMetrics fmHeader,
+      FontMetrics fmItem,
+      FontMetrics fmUnit,
+      FontMetrics fmGuest,
+      FontMetrics fmNote,
+      int usableWidth,
+      int usableHeight) {
+    String headerLine1 =
+        resolveHeaderLine1(label.getStation(), label.getTime(), fmHeader, usableWidth);
+    String rawHeader2 = trimToNull(label.getOrderRef());
+    String headerLine2 = rawHeader2 == null ? null : ellipsize(rawHeader2, fmHeader, usableWidth);
+    boolean hasHeader = headerLine1 != null || headerLine2 != null;
+
+    String itemName = trimToNull(label.getItemName());
+    List<String> itemLines =
+        itemName == null
+            ? Collections.<String>emptyList()
+            : wrapText(itemName, fmItem, usableWidth, ITEM_MAX_LINES);
+
+    String unitText = trimToNull(label.getUnit());
+    String guestTrimmed = trimToNull(label.getGuest());
+    String guestText = guestTrimmed == null ? null : GUEST_PREFIX + guestTrimmed;
+    boolean hasMeta = unitText != null || guestText != null;
+
+    String noteTrimmed = trimToNull(label.getNote());
+    String fullNote = noteTrimmed == null ? null : NOTE_PREFIX + noteTrimmed;
+    List<String> noteLines =
+        fullNote == null
+            ? Collections.<String>emptyList()
+            : wrapText(fullNote, fmNote, usableWidth, NOTE_MAX_LINES);
+
+    int headerHeight = 0;
+    if (headerLine1 != null) {
+      headerHeight += fmHeader.getHeight();
+    }
+    if (headerLine2 != null) {
+      headerHeight += fmHeader.getHeight();
+    }
+    if (headerLine1 != null && headerLine2 != null) {
+      headerHeight += HEADER_LINE_GAP_DOTS;
+    }
+
+    boolean hasBody = !itemLines.isEmpty() || hasMeta || !noteLines.isEmpty();
+    int nominalBlankGap = (hasHeader && hasBody) ? fmHeader.getHeight() : 0;
+    int minBlankGap =
+        (hasHeader && hasBody) ? Math.min(MIN_HEADER_BLANK_GAP_DOTS, nominalBlankGap) : 0;
+    int headerBlankGap = nominalBlankGap;
+
+    int itemHeight = linesHeight(itemLines.size(), fmItem.getHeight(), ITEM_LINE_GAP_DOTS);
+    int itemBottomGap = (!itemLines.isEmpty() && (hasMeta || !noteLines.isEmpty()))
+        ? ITEM_BOTTOM_GAP_DOTS
+        : 0;
+    int metaHeight = hasMeta ? Math.max(fmUnit.getHeight(), fmGuest.getHeight()) : 0;
+    int metaBottomGap = (hasMeta && !noteLines.isEmpty()) ? META_BOTTOM_GAP_DOTS : 0;
+    int noteHeight = linesHeight(noteLines.size(), fmNote.getHeight(), NOTE_LINE_GAP_DOTS);
+
+    int totalHeight =
+        headerHeight
+            + headerBlankGap
+            + itemHeight
+            + itemBottomGap
+            + metaHeight
+            + metaBottomGap
+            + noteHeight;
+
+    // Vertical budget trimming order:
+    // 1. Shrink the blank gap after header (down to MIN_HEADER_BLANK_GAP_DOTS so it stays visible).
+    if (totalHeight > usableHeight && headerBlankGap > minBlankGap) {
+      int shrink = Math.min(totalHeight - usableHeight, headerBlankGap - minBlankGap);
+      headerBlankGap -= shrink;
+      totalHeight -= shrink;
+    }
+
+    // 2. If still over budget and note wrapped to 2 lines (e.g. item wrapped to 2 lines or smaller
+    //    box), cap note to 1 line with ellipsis; restore blank gap slack if any remains.
+    if (totalHeight > usableHeight && noteLines.size() > 1 && fullNote != null) {
+      noteLines = wrapText(fullNote, fmNote, usableWidth, 1);
+      noteHeight = linesHeight(noteLines.size(), fmNote.getHeight(), NOTE_LINE_GAP_DOTS);
+      totalHeight =
+          headerHeight
+              + headerBlankGap
+              + itemHeight
+              + itemBottomGap
+              + metaHeight
+              + metaBottomGap
+              + noteHeight;
+      if (totalHeight < usableHeight && headerBlankGap < nominalBlankGap) {
+        int restore = Math.min(usableHeight - totalHeight, nominalBlankGap - headerBlankGap);
+        headerBlankGap += restore;
+        totalHeight += restore;
+      }
+    }
+
+    return new CellPlan(
+        headerLine1,
+        headerLine2,
+        headerBlankGap,
+        itemLines,
+        itemBottomGap,
+        hasMeta,
+        unitText,
+        guestText,
+        metaBottomGap,
+        noteLines,
+        totalHeight);
+  }
+
+  private static int linesHeight(int count, int lineHeight, int lineGap) {
+    if (count <= 0) {
+      return 0;
+    }
+    return count * lineHeight + (count - 1) * lineGap;
   }
 
   private static int drawTwoSideLine(
@@ -292,13 +461,43 @@ public final class LabelRenderer {
     return new String[] {left, right};
   }
 
-  static String formatHeaderLeft(String station, String time) {
+  static String formatHeaderLine1(String station, String time) {
     String s = trimToNull(station);
     String t = trimToNull(time);
     if (s != null && t != null) {
-      return s + MIDDLE_DOT_SEP + t;
+      return s + HEADER_SEP + t;
     }
     return s != null ? s : t;
+  }
+
+  /**
+   * Fits header line 1 ({@code "<station> <time>"}) into {@code maxWidth}. When the full line is
+   * too wide the <strong>station</strong> is ellipsized; the formatted date/time is never
+   * truncated. If there is no room for even the ellipsis, the station is dropped and the time is
+   * kept intact.
+   */
+  static String resolveHeaderLine1(
+      String station, String time, FontMetrics fm, int maxWidth) {
+    String s = trimToNull(station);
+    String t = trimToNull(time);
+    if (s == null) {
+      return t;
+    }
+    if (t == null) {
+      return ellipsize(s, fm, maxWidth);
+    }
+    int timeWidth = fm.stringWidth(t);
+    int availableStation = maxWidth - timeWidth - fm.stringWidth(HEADER_SEP);
+    if (fm.stringWidth(s) <= availableStation) {
+      return s + HEADER_SEP + t;
+    }
+    if (availableStation >= fm.stringWidth(ELLIPSIS)) {
+      String ellipsizedStation = ellipsize(s, fm, availableStation);
+      if (ellipsizedStation != null && !ellipsizedStation.isEmpty()) {
+        return ellipsizedStation + HEADER_SEP + t;
+      }
+    }
+    return t;
   }
 
   static String ellipsize(String text, FontMetrics fm, int maxWidth) {
