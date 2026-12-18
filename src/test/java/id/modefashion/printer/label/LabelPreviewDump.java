@@ -33,12 +33,90 @@ public final class LabelPreviewDump {
   public static LabelData pd2SampleLabel(String unit) {
     return new LabelData(
         "BAR",
-        "14:32",
+        "17 Dec 2026 19:04",
         "Meja 12",
         "ES KOPI SUSU GULA AREN (LARGE)",
         unit,
         "Budi",
         "less ice, no sugar, pisah gula aren ya kak");
+  }
+
+  /**
+   * Renders the v2 layout review previews (full 2-sticker rows with grey sticker-box outlines)
+   * into {@code outputDir}:
+   * <ul>
+   *   <li>{@code v2-example.png}: user's BAR example next to a 2/3 KITCHEN sticker</li>
+   *   <li>{@code v2-worst-case.png}: long wrapping item, long note, long guest, long table</li>
+   *   <li>{@code v2-minimal.png}: no table / no guest / no note</li>
+   * </ul>
+   */
+  public static List<Path> writeV2Previews(Path outputDir) throws IOException {
+    Files.createDirectories(outputDir);
+    LabelGeometry geometry = LabelGeometry.defaults();
+    LabelRenderer renderer = new LabelRenderer();
+    List<Path> written = new ArrayList<Path>();
+
+    LabelData[] exampleRow =
+        new LabelData[] {
+          new LabelData(
+              "BAR",
+              "17 Dec 2026 19:04",
+              "Meja A",
+              "Es Teh Manis",
+              "1/1",
+              "Dian",
+              "Gula sedikit"),
+          new LabelData(
+              "KITCHEN",
+              "17 Dec 2026 19:04",
+              "Meja 12",
+              "Nasi Goreng Spesial",
+              "2/3",
+              "Budi",
+              "Pedas tanpa bawang")
+        };
+    written.add(writeOutlinedRow(renderer, geometry, exampleRow, outputDir.resolve("v2-example.png")));
+
+    LabelData[] worstCaseRow =
+        new LabelData[] {
+          new LabelData(
+              "KITCHEN",
+              "31 Dec 2026 23:59",
+              "Meja VIP Teras Lantai 2",
+              "ES KOPI SUSU GULA AREN SPECIAL EXTRA CREAMY LARGE",
+              "10/40",
+              "Alexander Bartholomew",
+              "less ice, no sugar, pisah gula aren ya kak, tolong sedotan dua dan tisu"),
+          new LabelData(
+              "BARISTA LOUNGE",
+              "28 May 2026 23:59",
+              "Meja Outdoor Balcony Corner 99",
+              "AYAM BAKAR MADU SAMBAL MATAH KOMPLIT PAKET JUMBO",
+              "2/3",
+              "Siti Rahmawati Putri",
+              "sambal pisah, nasi setengah, tanpa timun, tambah kerupuk dan sendok garpu")
+        };
+    written.add(
+        writeOutlinedRow(renderer, geometry, worstCaseRow, outputDir.resolve("v2-worst-case.png")));
+
+    LabelData[] minimalRow =
+        new LabelData[] {
+          new LabelData("BAR", "5 Jan 2027 00:07", null, "Es Teh Manis", "1/1", null, null),
+          new LabelData(
+              "KITCHEN", "5 Jan 2027 00:07", null, "Nasi Goreng Spesial", "2/2", null, null)
+        };
+    written.add(writeOutlinedRow(renderer, geometry, minimalRow, outputDir.resolve("v2-minimal.png")));
+
+    return written;
+  }
+
+  private static Path writeOutlinedRow(
+      LabelRenderer renderer, LabelGeometry geometry, LabelData[] row, Path path)
+      throws IOException {
+    BufferedImage binaryRow = renderer.renderRow(row, geometry);
+    BufferedImage outlined = withGreyBoxOutlines(binaryRow, geometry);
+    ImageIO.write(outlined, "PNG", path.toFile());
+    return path;
   }
 
   /**
@@ -111,6 +189,15 @@ public final class LabelPreviewDump {
   }
 
   public static void main(String[] args) throws IOException {
+    if (args.length > 0 && "--v2".equals(args[0])) {
+      Path outDir =
+          args.length > 1 ? Paths.get(args[1]) : Paths.get("target", "label-preview-v2");
+      List<Path> files = writeV2Previews(outDir);
+      for (Path p : files) {
+        System.out.println(p.toAbsolutePath());
+      }
+      return;
+    }
     Path outDir =
         args.length > 0 ? Paths.get(args[0]) : Paths.get("target", "label-preview");
     List<Path> files = writeSamplePreviews(outDir);

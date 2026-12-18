@@ -205,11 +205,12 @@ public class LabelRendererTest {
       assertTrue(fmItem.stringWidth(line) <= usable);
     }
 
-    // Full row render with extreme overflow text has zero bleed outside boxes.
+    // Full row render with extreme overflow text has zero bleed outside boxes and respects bottom
+    // margin (no vertical clipping past y = boxH - margin).
     LabelData extreme =
         new LabelData(
             "BARISTA_LONG_STATION",
-            "14:32",
+            "31 Dec 2026 23:59",
             "Meja Very Long Order Reference 999",
             longItem,
             "10/40",
@@ -217,15 +218,153 @@ public class LabelRendererTest {
             unbroken);
     BufferedImage img = renderer.renderRow(new LabelData[] {extreme, extreme}, geometry);
     assertNoBlackOutsideBoxes(img, geometry);
+    int maxAllowedY = geometry.getBoxHDots() - geometry.getMarginDots();
+    assertTrue(
+        "Worst-case ink bottom must stay inside bottom margin (" + maxAllowedY + ")",
+        lastBlackYInRect(img, 16, 0, 304, 240) < maxAllowedY);
   }
 
   @Test
   public void headerFormattingHandlesPartialFields() {
-    assertEquals("BAR \u00B7 14:32", LabelRenderer.formatHeaderLeft("BAR", "14:32"));
-    assertEquals("BAR", LabelRenderer.formatHeaderLeft("BAR", null));
-    assertEquals("BAR", LabelRenderer.formatHeaderLeft(" BAR ", "  "));
-    assertEquals("14:32", LabelRenderer.formatHeaderLeft(null, "14:32"));
-    assertEquals(null, LabelRenderer.formatHeaderLeft(null, ""));
+    assertEquals(
+        "BAR 17 Dec 2026 19:04", LabelRenderer.formatHeaderLine1("BAR", "17 Dec 2026 19:04"));
+    assertEquals("BAR", LabelRenderer.formatHeaderLine1("BAR", null));
+    assertEquals("BAR", LabelRenderer.formatHeaderLine1(" BAR ", "  "));
+    assertEquals("17 Dec 2026 19:04", LabelRenderer.formatHeaderLine1(null, "17 Dec 2026 19:04"));
+    assertEquals(null, LabelRenderer.formatHeaderLine1(null, ""));
+  }
+
+  @Test
+  public void headerLine1EllipsizesStationOnlyAndNeverTruncatesDateTime() {
+    BufferedImage probe = new BufferedImage(10, 10, BufferedImage.TYPE_BYTE_BINARY);
+    FontMetrics fmHeader = metricsFor(probe, BundledFonts.regular().deriveFont(19f));
+    int usableWidth = geometry.getBoxWDots() - 2 * geometry.getMarginDots();
+
+    String time = "28 May 2026 23:59";
+    String station = "BARISTA LOUNGE";
+    assertTrue(
+        "Test premise: full station + time must overflow the usable width",
+        fmHeader.stringWidth(station + " " + time) > usableWidth);
+
+    String resolved = LabelRenderer.resolveHeaderLine1(station, time, fmHeader, usableWidth);
+    assertTrue(
+        "Date/time must be preserved intact: " + resolved, resolved.endsWith(" " + time));
+    assertTrue(
+        "Station must be ellipsized: " + resolved,
+        resolved.startsWith("BARIST")
+            && resolved.substring(0, resolved.length() - time.length() - 1)
+                .endsWith(LabelRenderer.ELLIPSIS));
+    assertTrue(
+        "Resolved header line 1 must fit usable width",
+        fmHeader.stringWidth(resolved) <= usableWidth);
+
+    // Short station + time stays intact; missing time/station handled without truncating time.
+    assertEquals(
+        "BAR 17 Dec 2026 19:04",
+        LabelRenderer.resolveHeaderLine1("BAR", "17 Dec 2026 19:04", fmHeader, usableWidth));
+    assertEquals(
+        time, LabelRenderer.resolveHeaderLine1(null, time, fmHeader, usableWidth));
+    assertEquals(
+        time, LabelRenderer.resolveHeaderLine1("BARISTA LOUNGE", time, fmHeader, 40));
+  }
+
+  @Test
+  public void verticalBudgetFitsWorstCaseAndTrimsInOrder() {
+    BufferedImage probe = new BufferedImage(10, 10, BufferedImage.TYPE_BYTE_BINARY);
+    Font regular = BundledFonts.regular();
+    Font bold = BundledFonts.bold();
+    FontMetrics fmHeader = metricsFor(probe, regular.deriveFont(19f));
+    FontMetrics fmItem = metricsFor(probe, bold.deriveFont(24f));
+    FontMetrics fmUnit = metricsFor(probe, bold.deriveFont(22f));
+    FontMetrics fmGuest = metricsFor(probe, regular.deriveFont(22f));
+    FontMetrics fmNote = metricsFor(probe, regular.deriveFont(20f));
+
+    int usableWidth = geometry.getBoxWDots() - 2 * geometry.getMarginDots();
+    int usableHeight = geometry.getBoxHDots() - 2 * geometry.getMarginDots();
+
+    // 1. User's example: full nominal blank gap (one header line height), both header lines intact.
+    LabelData example =
+        new LabelData(
+            "BAR", "17 Dec 2026 19:04", "Meja A", "Es Teh Manis", "1/1", "Dian", "Gula sedikit");
+    LabelRenderer.CellPlan examplePlan =
+        LabelRenderer.planCell(
+            example, fmHeader, fmItem, fmUnit, fmGuest, fmNote, usableWidth, usableHeight);
+    assertEquals("BAR 17 Dec 2026 19:04", examplePlan.headerLine1);
+    assertEquals("Meja A", examplePlan.headerLine2);
+    assertEquals(fmHeader.getHeight(), examplePlan.headerBlankGap);
+    assertEquals(1, examplePlan.itemLines.size());
+    assertEquals(1, examplePlan.noteLines.size());
+    assertTrue(examplePlan.totalHeight <= usableHeight);
+
+    // 2. Worst case in default 304x240 box: 2-line item + 2-line note + long guest + long table.
+    //    Fits within usableHeight (216) by shrinking only the blank gap while keeping it visible.
+    LabelData worst =
+        new LabelData(
+            "KITCHEN",
+            "31 Dec 2026 23:59",
+            "Meja VIP Teras Lantai 2 Outdoor Extra Long",
+            "ES KOPI SUSU GULA AREN SPECIAL EXTRA CREAMY LARGE",
+            "10/40",
+            "Alexander Bartholomew",
+            "less ice, no sugar, pisah gula aren ya kak, tolong sedotan dua dan tisu");
+    LabelRenderer.CellPlan worstPlan =
+        LabelRenderer.planCell(
+            worst, fmHeader, fmItem, fmUnit, fmGuest, fmNote, usableWidth, usableHeight);
+    assertEquals("KITCHEN 31 Dec 2026 23:59", worstPlan.headerLine1);
+    assertTrue(worstPlan.headerLine2.endsWith(LabelRenderer.ELLIPSIS));
+    assertTrue(fmHeader.stringWidth(worstPlan.headerLine2) <= usableWidth);
+    assertEquals(2, worstPlan.itemLines.size());
+    assertEquals(2, worstPlan.noteLines.size());
+    assertTrue(
+        "Blank gap should shrink below nominal when worst-case overflows",
+        worstPlan.headerBlankGap < fmHeader.getHeight());
+    assertTrue("Blank gap must stay clearly visible (>= 12 dots)", worstPlan.headerBlankGap >= 12);
+    assertTrue(
+        "Worst case totalHeight (" + worstPlan.totalHeight + ") must fit usableHeight ("
+            + usableHeight + ")",
+        worstPlan.totalHeight <= usableHeight);
+
+    // 3. Tighter box where shrinking blank gap to 12 dots is not enough:
+    //    trim order caps note to 1 line with ellipsis so everything still fits.
+    int tightUsableHeight = 196;
+    LabelRenderer.CellPlan tightPlan =
+        LabelRenderer.planCell(
+            worst, fmHeader, fmItem, fmUnit, fmGuest, fmNote, usableWidth, tightUsableHeight);
+    assertEquals(2, tightPlan.itemLines.size());
+    assertEquals(1, tightPlan.noteLines.size());
+    assertTrue(tightPlan.noteLines.get(0).endsWith(LabelRenderer.ELLIPSIS));
+    assertTrue(tightPlan.headerBlankGap >= 12);
+    assertTrue(
+        "Tight box totalHeight (" + tightPlan.totalHeight + ") must fit (" + tightUsableHeight
+            + ")",
+        tightPlan.totalHeight <= tightUsableHeight);
+  }
+
+  @Test
+  public void headerBlankGapAppearsBetweenHeaderAndItem() {
+    LabelData label =
+        new LabelData(
+            "BAR", "17 Dec 2026 19:04", "Meja A", "Es Teh Manis", "1/1", "Dian", "Gula sedikit");
+    BufferedImage img = renderer.renderRow(new LabelData[] {label, null}, geometry);
+
+    // Count consecutive all-white rows inside the left cell box between header line 2 and item.
+    // Header line 1 starts at y=12 (h=23 -> 35), gap 2, header line 2 (37..60), blank gap (60..83).
+    int maxWhiteBand = 0;
+    int curWhite = 0;
+    for (int y = 50; y < 95; y++) {
+      if (countBlackInRect(img, 16, y, 304, 1) == 0) {
+        curWhite++;
+        if (curWhite > maxWhiteBand) {
+          maxWhiteBand = curWhite;
+        }
+      } else {
+        curWhite = 0;
+      }
+    }
+    assertTrue(
+        "Expected a visible blank gap (~1 header line height) after header, got "
+            + maxWhiteBand + " white rows",
+        maxWhiteBand >= 20);
   }
 
   @Test(expected = IllegalArgumentException.class)
@@ -263,10 +402,19 @@ public class LabelRendererTest {
   @Test
   public void missingOptionalFieldsSkipLinesAndMoveContentUp() {
     LabelData full = LabelPreviewDump.pd2SampleLabel("1/3");
+    LabelData noTableNoGuestNoNote =
+        new LabelData(
+            "BAR",
+            "17 Dec 2026 19:04",
+            null,
+            "ES KOPI SUSU GULA AREN (LARGE)",
+            "1/3",
+            null,
+            null);
     LabelData noGuestNoNote =
         new LabelData(
             "BAR",
-            "14:32",
+            "17 Dec 2026 19:04",
             "Meja 12",
             "ES KOPI SUSU GULA AREN (LARGE)",
             "1/3",
@@ -278,23 +426,33 @@ public class LabelRendererTest {
         new LabelData("   ", "", "  ", "ES KOPI SUSU GULA AREN (LARGE)", "1/3", " ", "");
 
     BufferedImage fullImg = renderer.renderRow(new LabelData[] {full, null}, geometry);
+    BufferedImage noTableImg =
+        renderer.renderRow(new LabelData[] {noTableNoGuestNoNote, null}, geometry);
     BufferedImage noGuestNoteImg =
         renderer.renderRow(new LabelData[] {noGuestNoNote, null}, geometry);
     BufferedImage noHeaderImg =
         renderer.renderRow(new LabelData[] {noHeaderNoGuestNoNote, null}, geometry);
     BufferedImage blankImg = renderer.renderRow(new LabelData[] {blankStrings, null}, geometry);
 
+    assertNoBlackOutsideBoxes(noTableImg, geometry);
     assertNoBlackOutsideBoxes(noGuestNoteImg, geometry);
     assertNoBlackOutsideBoxes(noHeaderImg, geometry);
 
     int fullLastY = lastBlackYInRect(fullImg, 16, 0, 304, 240);
     int noNoteLastY = lastBlackYInRect(noGuestNoteImg, 16, 0, 304, 240);
+    int noTableLastY = lastBlackYInRect(noTableImg, 16, 0, 304, 240);
     int noHeaderLastY = lastBlackYInRect(noHeaderImg, 16, 0, 304, 240);
 
     // Without note, bottom of ink moves significantly higher (note lines skipped).
     assertTrue(
         "Expected ink bottom without note (" + noNoteLastY + ") < full (" + fullLastY + ")",
         noNoteLastY + 35 < fullLastY);
+
+    // Without table (orderRef), line 2 is skipped without leaving a hole (moves up ~1 header line).
+    assertTrue(
+        "Expected ink bottom without table (" + noTableLastY + ") < with table ("
+            + noNoteLastY + ")",
+        noTableLastY + 20 < noNoteLastY);
 
     // Without guest, the right half of the unit band has no "a.n." pixels.
     int unitBandTop = noNoteLastY - 22;
@@ -303,11 +461,11 @@ public class LabelRendererTest {
     assertTrue("Full label should have guest text on right", fullRightMetaInk > 80);
     assertEquals("Missing guest must not draw 'a.n.' on right", 0, noGuestRightMetaInk);
 
-    // Without header, itemName + unit move up by header line height.
+    // Without header, itemName + unit move up by header + blank gap height.
     assertTrue(
-        "Expected ink bottom without header (" + noHeaderLastY + ") < with header ("
-            + noNoteLastY + ")",
-        noHeaderLastY + 20 < noNoteLastY);
+        "Expected ink bottom without header (" + noHeaderLastY + ") < with 1-line header ("
+            + noTableLastY + ")",
+        noHeaderLastY + 35 < noTableLastY);
     int noHeaderFirstY = firstBlackYInRect(noHeaderImg, 16, 0, 304, 240);
     assertTrue("Moved-up item should start near top margin", noHeaderFirstY < 25);
 
