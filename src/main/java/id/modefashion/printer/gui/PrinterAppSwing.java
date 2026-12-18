@@ -12,21 +12,40 @@ import javax.swing.text.DefaultCaret;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 
 public class PrinterAppSwing extends JFrame {
     private JTextArea logArea;
     private JButton startStopButton;
+    private JButton calibrateButton;
     private PrintServerController serverController;
     private boolean serverRunning = false;
 
     public PrinterAppSwing() {
         super("MPOS Printer Server");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setSize(700, 500);
         setLocationRelativeTo(null);
 
         serverController = new PrintServerController();
+
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                if (serverController.isRunning()) {
+                    serverController.stopServer();
+                }
+                dispose();
+                System.exit(0);
+            }
+        });
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (serverController.isRunning()) {
+                serverController.stopServer();
+            }
+        }, "gui-print-server-shutdown"));
 
         // Log area
         logArea = new JTextArea();
@@ -47,6 +66,11 @@ public class PrinterAppSwing extends JFrame {
         startStopButton = new JButton("Start Server");
         startStopButton.addActionListener(e -> toggleServer());
 
+        // Print calibration button (enabled only while server is running with valid label profiles)
+        calibrateButton = new JButton("Print calibration");
+        calibrateButton.setEnabled(false);
+        calibrateButton.addActionListener(e -> printCalibration());
+
         // Menu bar
         JMenuBar menuBar = new JMenuBar();
         JMenu configMenu = new JMenu("Configuration");
@@ -58,6 +82,7 @@ public class PrinterAppSwing extends JFrame {
 
         JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
         bottomPanel.add(startStopButton);
+        bottomPanel.add(calibrateButton);
 
         add(scrollPane, BorderLayout.CENTER);
         add(bottomPanel, BorderLayout.SOUTH);
@@ -66,23 +91,72 @@ public class PrinterAppSwing extends JFrame {
     private void toggleServer() {
         if (serverRunning) {
             boolean stopped = serverController.stopServer();
+            serverRunning = serverController.isRunning();
+            startStopButton.setText(serverRunning ? "Stop Server" : "Start Server");
+            updateCalibrationButtonState();
             if (stopped) {
                 appendLog("Server stopped.");
-                startStopButton.setText("Start Server");
-                serverRunning = false;
             } else {
-                showError("Failed to stop server.");
+                showError("Failed to stop server cleanly.");
             }
         } else {
             boolean started = serverController.startServer();
+            serverRunning = serverController.isRunning();
+            startStopButton.setText(serverRunning ? "Stop Server" : "Start Server");
+            updateCalibrationButtonState();
             if (started) {
                 appendLog("Server started.");
-                startStopButton.setText("Stop Server");
-                serverRunning = true;
             } else {
                 showError("Failed to start server. Check configuration, port availability, and printer availability.");
             }
         }
+    }
+
+    private void updateCalibrationButtonState() {
+        calibrateButton.setEnabled(
+            CalibrationHelper.isEnabled(serverRunning, serverController.getLabelService()));
+    }
+
+    private void printCalibration() {
+        id.modefashion.printer.label.LabelService labelService = serverController.getLabelService();
+        CalibrationHelper.ProfileDecision decision =
+            CalibrationHelper.decideProfile(serverRunning, labelService);
+        String selectedProfile;
+        if (decision.action() == CalibrationHelper.ProfileDecision.Action.NONE) {
+            updateCalibrationButtonState();
+            showError("No valid label printer profile is configured.");
+            return;
+        } else if (decision.action() == CalibrationHelper.ProfileDecision.Action.SINGLE) {
+            selectedProfile = decision.singleProfileId();
+        } else {
+            String[] options = decision.choices().toArray(new String[0]);
+            Object chosen = JOptionPane.showInputDialog(
+                this,
+                "Select label printer profile to calibrate:",
+                "Print Calibration",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]);
+            if (chosen == null) {
+                return;
+            }
+            selectedProfile = chosen.toString();
+        }
+
+        appendLog("Submitting calibration print for '" + selectedProfile + "'...");
+        labelService.calibrate(selectedProfile, replyJson -> {
+            CalibrationHelper.ReplyMessage formatted =
+                CalibrationHelper.formatReply(selectedProfile, replyJson);
+            SwingUtilities.invokeLater(() -> {
+                appendLog(formatted.message());
+                JOptionPane.showMessageDialog(
+                    PrinterAppSwing.this,
+                    formatted.message(),
+                    formatted.title(),
+                    formatted.isOk() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
+            });
+        });
     }
 
     private void showConfigDialog() {
@@ -96,7 +170,7 @@ public class PrinterAppSwing extends JFrame {
 
         PropertiesConfiguration config;
         try {
-            config = new PropertiesConfiguration("printer.properties");
+            config = PrinterConfigHelper.load("printer.properties");
         } catch (Exception e) {
             showError("Failed to load configuration: " + e.getMessage());
             return;
@@ -149,11 +223,8 @@ public class PrinterAppSwing extends JFrame {
                 return;
             }
             try {
-                config.setProperty("printer.port", port);
-                config.setProperty("printer.name", name);
-                config.setProperty("font.family", fontFamily);
-                config.setProperty("font.size", fontSize);
-                config.save(new File("printer.properties"));
+                PrinterConfigHelper.saveReceiptSettings(
+                    config, new File("printer.properties"), port, name, fontFamily, fontSize);
                 JOptionPane.showMessageDialog(this, "Configuration saved. Please stop and start the server for changes to take effect.", "Configuration Saved", JOptionPane.INFORMATION_MESSAGE);
                 dialog.dispose();
             } catch (Exception ex) {
