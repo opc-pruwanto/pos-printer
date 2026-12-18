@@ -24,7 +24,7 @@ public class ConfigDialog {
 
         // Load current config
         try {
-            config = new PropertiesConfiguration("printer.properties");
+            config = PrinterConfigHelper.load("printer.properties");
         } catch (Exception e) {
             showError("Failed to load configuration: " + e.getMessage());
             return false;
@@ -93,11 +93,8 @@ public class ConfigDialog {
             }
             // Save
             try {
-                config.setProperty("printer.port", port);
-                config.setProperty("printer.name", name);
-                config.setProperty("font.family", fontFamily);
-                config.setProperty("font.size", fontSize);
-                config.save(new File("printer.properties"));
+                PrinterConfigHelper.saveReceiptSettings(
+                    config, new File("printer.properties"), port, name, fontFamily, fontSize);
                 saved = true;
                 dialog.close();
             } catch (Exception ex) {
