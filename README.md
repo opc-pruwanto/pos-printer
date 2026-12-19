@@ -5,7 +5,7 @@
 MPOS Printer Implementation using Java Point of Sales Using escpos-coffee Library
 
 ## Features (v1.1.0)
-- JavaFX GUI for cross-platform use
+- Swing GUI for cross-platform use
 - Start/Stop WebSocket server from GUI
 - Real-time log display in GUI (monospace, auto-scroll)
 - Printer selection from system dropdown
@@ -26,7 +26,7 @@ This application acts as a WebSocket server that receives receipt and label prin
 
 ## How to Run
 
-### JavaFX GUI (Recommended)
+### Swing GUI (Recommended)
 
 > **Requirements:**
 > - Java 17 or higher to run the JAR (JavaFX 21 requires Java 17+)
@@ -39,7 +39,7 @@ To launch the graphical user interface (GUI):
 mvn clean compile exec:java
 ```
 
-This will start the JavaFX-based GUI, where you can:
+This will start the Swing-based GUI, where you can:
 - Start/Stop the WebSocket server
 - View real-time logs
 - Edit printer configuration via the menu
@@ -51,13 +51,13 @@ If you change the configuration, you must manually stop and restart the server f
 You can still run the server without the GUI:
 
 ```sh
-mvn exec:java -Dexec.mainClass="main.java.id.modefashion.printer.App"
+mvn exec:java -Dexec.mainClass="id.modefashion.printer.App"
 ```
 
 or
 
 ```sh
-mvn clean compile exec:java -Dexec.mainClass="main.java.id.modefashion.printer.App"
+mvn clean compile exec:java -Dexec.mainClass="id.modefashion.printer.App"
 ```
 
 ## Running with a Script
