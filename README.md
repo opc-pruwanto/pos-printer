@@ -1,10 +1,10 @@
 # mpos-printer-receipt
 
-![version](https://img.shields.io/badge/version-1.0.0-blue)
+![version](https://img.shields.io/badge/version-1.1.0-blue)
 
 MPOS Printer Implementation using Java Point of Sales Using escpos-coffee Library
 
-## Features (v1.0.0)
+## Features (v1.1.0)
 - JavaFX GUI for cross-platform use
 - Start/Stop WebSocket server from GUI
 - Real-time log display in GUI (monospace, auto-scroll)
@@ -15,6 +15,9 @@ MPOS Printer Implementation using Java Point of Sales Using escpos-coffee Librar
 - WebSocket server for receiving print jobs
 - Supports print jobs in JSON and delimited string format
 - Receipt printing: text and barcode (image printing not yet implemented)
+- Label printing (protocol v1, PPLA) for the Argox OS-214NU, two labels per row
+- "Print calibration" button in the GUI
+- Label printing is off unless the `label.*` keys (including `label.token`) are set in `printer.properties`; receipt printing is unchanged
 - Logging and error handling
 - Example WebSocket client provided
 
@@ -26,7 +29,7 @@ This application acts as a WebSocket server that receives print jobs (receipts) 
 ### JavaFX GUI (Recommended)
 
 > **Requirements:**
-> - Java 11 or higher (Java 21+ recommended)
+> - Java 17 or higher
 > - Maven 3.6+
 
 To launch the graphical user interface (GUI):
@@ -64,7 +67,7 @@ You can create a simple script to run the application JAR on your platform:
 Create a file named `run-printer.sh`:
 ```bash
 #!/bin/bash
-java -jar printer-1.0.0.jar
+java -jar printer-1.1.0-jar-with-dependencies.jar
 ```
 Make it executable:
 ```sh
@@ -79,7 +82,7 @@ Run it:
 Create a file named `run-printer.bat`:
 ```bat
 @echo off
-java -jar printer-1.0.0.jar
+java -jar printer-1.1.0-jar-with-dependencies.jar
 pause
 ```
 Double-click the batch file to run the application.
