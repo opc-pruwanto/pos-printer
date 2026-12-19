@@ -22,14 +22,15 @@ MPOS Printer Implementation using Java Point of Sales Using escpos-coffee Librar
 - Example WebSocket client provided
 
 ## Overview
-This application acts as a WebSocket server that receives print jobs (receipts) and prints them using an ESC/POS-compatible printer. It is designed for easy integration with POS systems or any application that needs to print receipts remotely.
+This application acts as a WebSocket server that receives receipt and label print jobs: receipts print on an ESC/POS-compatible printer, and labels use PPLA (Argox OS-214NU). It is designed for easy integration with POS systems or any application that needs to print receipts remotely.
 
 ## How to Run
 
 ### JavaFX GUI (Recommended)
 
 > **Requirements:**
-> - Java 17 or higher
+> - Java 17 or higher to run the JAR (JavaFX 21 requires Java 17+)
+> - JDK 21 to build or run through Maven (enforced by `maven-enforcer-plugin`)
 > - Maven 3.6+
 
 To launch the graphical user interface (GUI):
@@ -97,6 +98,8 @@ font.family = Font_A_Default
 font.size = _1
 ```
 
+Label printing is turned on by setting the `label.*` keys in `printer.properties` (`label.printers`, `label.token`, `label.<id>.queue` and the rest); see the commented sample in `printer.properties`.
+
 ## Usage Scenario
 
 1. **Start the Server**
@@ -145,5 +148,5 @@ ws.close()
 
 ## Notes
 - Make sure your printer is connected and matches the name in `printer.properties`.
-- Only ESC/POS-compatible printers are supported.
+- Receipt printing requires an ESC/POS-compatible printer; label printing supports PPLA printers such as the Argox OS-214NU.
 - For advanced integration, refer to the code and memory-bank documentation.
