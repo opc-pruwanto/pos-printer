@@ -113,10 +113,17 @@ public class PrintServerControllerTest {
           try {
             if (firstWriteEntered.getCount() > 0) {
               firstWriteEntered.countDown();
-              releaseFirstWrite.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+              // Simulate an OS spooler write that is not cancelled by interrupting the queue
+              // consumer on shutdown; keep the write in-flight until the test releases it.
+              boolean released = false;
+              while (!released) {
+                try {
+                  released = releaseFirstWrite.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                  // shutdown() interrupts the consumer once; test controls release explicitly
+                }
+              }
             }
-          } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
           } finally {
             activeWriters.decrementAndGet();
           }
