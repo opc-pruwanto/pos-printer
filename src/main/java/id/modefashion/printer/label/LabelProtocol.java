@@ -570,6 +570,31 @@ public final class LabelProtocol {
     public boolean isOversize() {
       return oversize;
     }
+
+    /**
+     * Returns the parsed JSON root for routing and document validation, or {@code null} for
+     * non-v1/oversize envelopes.
+     */
+    public JsonObject root() {
+      return root;
+    }
+
+    /**
+     * Returns the trimmed {@code type} string for routing ({@code label}, {@code calibrate}, or
+     * {@code document}), or {@code null} when absent, non-string, or not a parsed v1 object.
+     */
+    public String requestType() {
+      if (root == null) {
+        return null;
+      }
+      JsonElement typeEl = root.get("type");
+      if (typeEl == null
+          || !typeEl.isJsonPrimitive()
+          || !typeEl.getAsJsonPrimitive().isString()) {
+        return null;
+      }
+      return typeEl.getAsString().trim();
+    }
   }
 
   private static final class OptionalFieldResult {

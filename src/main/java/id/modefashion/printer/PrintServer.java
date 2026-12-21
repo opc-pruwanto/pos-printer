@@ -21,6 +21,8 @@ import org.slf4j.LoggerFactory;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
+import id.modefashion.printer.document.DocumentProtocol;
+import id.modefashion.printer.document.DocumentService;
 import id.modefashion.printer.dto.ReceiptLineData;
 import id.modefashion.printer.label.LabelProtocol;
 import id.modefashion.printer.label.LabelService;
@@ -37,19 +39,28 @@ public class PrintServer extends WebSocketServer {
    */
   public static final int MAX_WEBSOCKET_FRAME_BYTES = 1024 * 1024;
 
-  /** Default bounded wait (10 s) for in-flight/queued label jobs to settle during shutdown. */
+  /** Default bounded wait (10 s) for in-flight/queued protocol jobs to settle during shutdown. */
   public static final long DEFAULT_LABEL_SHUTDOWN_WAIT_MS = 10_000L;
 
   private Set<WebSocket> connections;
   private PropertiesConfiguration config;
   private final LabelService labelService;
+  private final DocumentService documentService;
   private static final Logger logger = LoggerFactory.getLogger(PrintServer.class);
 
   public PrintServer(PropertiesConfiguration config) {
-    this(config, LabelService.fromConfigOrDisabled(config));
+    this(
+        config,
+        LabelService.fromConfigOrDisabled(config),
+        DocumentService.fromConfigOrDisabled(config));
   }
 
   public PrintServer(PropertiesConfiguration config, LabelService labelService) {
+    this(config, labelService, DocumentService.fromConfigOrDisabled(config));
+  }
+
+  public PrintServer(
+      PropertiesConfiguration config, LabelService labelService, DocumentService documentService) {
     super(
         new InetSocketAddress(config.getInt("printer.port")),
         Collections.<Draft>singletonList(
@@ -57,13 +68,21 @@ public class PrintServer extends WebSocketServer {
     if (labelService == null) {
       throw new IllegalArgumentException("labelService must not be null");
     }
+    if (documentService == null) {
+      throw new IllegalArgumentException("documentService must not be null");
+    }
     connections = Collections.synchronizedSet(new HashSet<WebSocket>());
     this.config = config;
     this.labelService = labelService;
+    this.documentService = documentService;
   }
 
   public LabelService getLabelService() {
     return labelService;
+  }
+
+  public DocumentService getDocumentService() {
+    return documentService;
   }
 
   @Override
@@ -81,7 +100,11 @@ public class PrintServer extends WebSocketServer {
     logger.info("Received message");
     LabelProtocol.V1Envelope envelope = LabelProtocol.inspectV1(message);
     if (envelope.isV1()) {
-      labelService.handle(envelope, reply -> sendTo(conn, reply));
+      if (DocumentProtocol.isDocumentEnvelope(envelope)) {
+        documentService.handle(envelope, reply -> sendTo(conn, reply));
+      } else {
+        labelService.handle(envelope, reply -> sendTo(conn, reply));
+      }
       return;
     }
     Type listType = new TypeToken<List<ReceiptLineData>>() {
@@ -108,13 +131,13 @@ public class PrintServer extends WebSocketServer {
 
   void sendTo(WebSocket conn, String reply) {
     if (conn == null || !conn.isOpen()) {
-      logger.debug("Ignoring label reply because WebSocket connection is closed");
+      logger.debug("Ignoring protocol reply because WebSocket connection is closed");
       return;
     }
     try {
       conn.send(reply);
     } catch (RuntimeException e) {
-      logger.debug("Failed to send label reply to WebSocket connection: {}", e.getMessage());
+      logger.debug("Failed to send protocol reply to WebSocket connection: {}", e.getMessage());
     }
   }
 
@@ -126,13 +149,19 @@ public class PrintServer extends WebSocketServer {
 
   @Override
   public void stop(int timeout) throws InterruptedException {
-    long labelWaitMs = (timeout > 0) ? timeout : DEFAULT_LABEL_SHUTDOWN_WAIT_MS;
+    long waitMs = (timeout > 0) ? timeout : DEFAULT_LABEL_SHUTDOWN_WAIT_MS;
     try {
       labelService.shutdown();
-      if (!labelService.awaitTermination(labelWaitMs, TimeUnit.MILLISECONDS)) {
+      documentService.shutdown();
+      if (!labelService.awaitTermination(waitMs, TimeUnit.MILLISECONDS)) {
         logger.warn(
             "Timed out after {} ms waiting for label queues to terminate before closing WebSockets",
-            labelWaitMs);
+            waitMs);
+      }
+      if (!documentService.awaitTermination(waitMs, TimeUnit.MILLISECONDS)) {
+        logger.warn(
+            "Timed out after {} ms waiting for document queues to terminate before closing WebSockets",
+            waitMs);
       }
     } finally {
       closeWebSockets(timeout);
