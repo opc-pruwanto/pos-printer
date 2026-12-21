@@ -9,6 +9,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import id.modefashion.printer.label.LabelProtocol;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -375,5 +379,34 @@ public class DocumentProtocolTest {
     assertFalse(result.getJob().toString().contains("CUSTOMER SECRET"));
     assertFalse(result.getJob().document().toString().contains("CUSTOMER SECRET"));
     assertFalse(result.toString().contains(TOKEN));
+  }
+
+  @Test
+  public void acceptsSharedMonitorContractFixture() throws Exception {
+    InputStream in = getClass().getResourceAsStream("/document-job-v1.json");
+    assertTrue("fixture resource missing", in != null);
+    StringBuilder json = new StringBuilder();
+    BufferedReader reader =
+        new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+    try {
+      String line;
+      while ((line = reader.readLine()) != null) {
+        json.append(line).append('\n');
+      }
+    } finally {
+      reader.close();
+    }
+    DocumentProtocol.ParseResult result =
+        DocumentProtocol.parse(json.toString(), PRINTERS, TOKEN, 500);
+    assertTrue(result.toString(), result.isOk());
+    DocumentJob job = result.getJob();
+    assertEquals("contract-doc-1", job.jobId());
+    assertEquals("receipt-printer", job.printerId());
+    assertEquals(DocumentKind.RECEIPT, job.document().kind());
+    assertEquals(42, job.document().width());
+    assertEquals(1, job.document().copies());
+    assertTrue(job.document().lines().size() > 0);
+    assertTrue(job.document().lines().get(0).text().contains("*** COPY / REPRINT ***"));
+    assertEquals(DocumentLineStyle.LARGE, job.document().lines().get(0).style());
   }
 }

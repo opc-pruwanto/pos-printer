@@ -1,0 +1,158 @@
+{
+  "v": 1,
+  "type": "document",
+  "jobId": "contract-doc-1",
+  "printer": "receipt-printer",
+  "document": {
+    "kind": "receipt",
+    "width": 42,
+    "lines": [
+      {
+        "text": "          *** COPY / REPRINT ***",
+        "style": "large"
+      },
+      {
+        "text": "Dicetak: Dewi Manager (OUTLET_MANAGER)",
+        "style": "bold"
+      },
+      {
+        "text": "Waktu : 21-Dec-2026 11:05:06 WIB",
+        "style": "normal"
+      },
+      {
+        "text": "Alasan : Customer requested a copy",
+        "style": "normal"
+      },
+      {
+        "text": "------------------------------------------",
+        "style": "normal"
+      },
+      {
+        "text": "              BIESTRO RESTO",
+        "style": "bold"
+      },
+      {
+        "text": "         Jl. Diponegoro, Mencirim",
+        "style": "normal"
+      },
+      {
+        "text": "           Telp. 0852-6161-7011",
+        "style": "normal"
+      },
+      {
+        "text": "------------------------------------------",
+        "style": "normal"
+      },
+      {
+        "text": "No    : INV/2026/0001",
+        "style": "normal"
+      },
+      {
+        "text": "Tgl   : 21-Dec-2026 11:00:00",
+        "style": "normal"
+      },
+      {
+        "text": "------------------------------------------",
+        "style": "normal"
+      },
+      {
+        "text": "             DETAIL TRANSAKSI",
+        "style": "bold"
+      },
+      {
+        "text": "Nasi Goreng",
+        "style": "normal"
+      },
+      {
+        "text": "2 @12.500                           25.000",
+        "style": "normal"
+      },
+      {
+        "text": "Es Teh Manis",
+        "style": "normal"
+      },
+      {
+        "text": "3 @5.000                            15.000",
+        "style": "normal"
+      },
+      {
+        "text": "",
+        "style": "normal"
+      },
+      {
+        "text": "2 Items, 5 Porsi",
+        "style": "normal"
+      },
+      {
+        "text": "------------------------------------------",
+        "style": "normal"
+      },
+      {
+        "text": "Jumlah                              40.000",
+        "style": "normal"
+      },
+      {
+        "text": "Service charge 5%                    2.000",
+        "style": "normal"
+      },
+      {
+        "text": "------------------------------------------",
+        "style": "normal"
+      },
+      {
+        "text": "Subtotal                            42.000",
+        "style": "normal"
+      },
+      {
+        "text": "PB1                                  4.200",
+        "style": "normal"
+      },
+      {
+        "text": "Tagihan                             46.200",
+        "style": "normal"
+      },
+      {
+        "text": "Cash                                50.000",
+        "style": "normal"
+      },
+      {
+        "text": "------------------------------------------",
+        "style": "normal"
+      },
+      {
+        "text": "Kembali                              3.800",
+        "style": "normal"
+      },
+      {
+        "text": "==========================================",
+        "style": "normal"
+      },
+      {
+        "text": "Kasir: Sari",
+        "style": "normal"
+      },
+      {
+        "text": "",
+        "style": "normal"
+      },
+      {
+        "text": "    KAMI SANGAT SENANG MELAYANI ANDA.",
+        "style": "normal"
+      },
+      {
+        "text": "   KAMI TUNGGU KEDATANGAN ANDA KEMBALI.",
+        "style": "normal"
+      },
+      {
+        "text": "               TERIMA KASIH",
+        "style": "normal"
+      },
+      {
+        "text": " ---#12345########oo000oo########$$$#---",
+        "style": "normal"
+      }
+    ],
+    "copies": 1
+  },
+  "token": "s3cr3t-document-token-XYZ"
+}
